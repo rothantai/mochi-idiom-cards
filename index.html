@@ -68,6 +68,8 @@ h2{font-size:21px}
 /* 首頁 */
 .hero{position:relative;text-align:center}
 .hero .title{font-size:38px;letter-spacing:.16em;text-indent:.16em}
+/* 版本號：左上角，小、灰、不搶眼 */
+.appver{position:absolute;left:0;top:-6px;font-size:13px;line-height:1.4;color:#736d62}
 .hero .hi{font-size:18px;color:var(--soft)}
 .hero .pals{margin:0 -20px;padding-top:54px;background:var(--t-hills) 50% 0/100% auto no-repeat}
 .hero+.sheet{margin-top:0}
@@ -580,6 +582,7 @@ const scoreOf=e=>e.qs.reduce((n,q,k)=>n+(e.a[k]===q.a?EACH:0),0);
 /* ================= 進度 =================
    S.c[編號]=[看過成語卡, 再出現順位, 熟悉度, 還要答對幾次才移出錯題, 答錯次數, 答對次數, 上次題型]
    S.n 是「已經練過幾張」的計數，間隔重複用它排順序，不看日期。 */
+const APP='v1.1';   // 首頁顯示的版本號
 const KEY='mochi-idiom-v1',VER='0f9fe0b2';
 const blank=()=>({v:1,range:'all',n:0,c:{},hist:[],round:null,exam:null});
 let S,saveFailed=false;
@@ -733,7 +736,7 @@ const chip=(k,cls,name,small,on,off)=>`<button data-range="${k}" class="${cls}${
 function home(){
   const n=wrongs().length,done=W.filter(x=>isDone(x.i)).length,R=S.round,met=Object.values(S.c).some(c=>c[0]);
   if(S.range==='wrong'&&!n){S.range='all';save()}   // 沒有錯題可練，改回全部
-  V.innerHTML=`<div class="hero"><h1 class="title">成語墨坊<span class="seal" aria-hidden="true">墨</span></h1><p class="hi">${R?'兔子和狐狸在等你繼續喔':met?'一起讀幾個成語吧':'你好！我們是兔子和狐狸'}</p>${saveFailed?'<p class="sub">目前無法儲存進度，請關閉無痕模式再使用。</p>':''}${pals('idle',112)}</div>
+  V.innerHTML=`<div class="hero"><span class="appver">${APP}</span><h1 class="title">成語墨坊<span class="seal" aria-hidden="true">墨</span></h1><p class="hi">${R?'兔子和狐狸在等你繼續喔':met?'一起讀幾個成語吧':'你好！我們是兔子和狐狸'}</p>${saveFailed?'<p class="sub">目前無法儲存進度，請關閉無痕模式再使用。</p>':''}${pals('idle',112)}</div>
   <div class="sheet"><h2>要練哪個範圍？</h2><div class="chips">
     ${['a','b','c'].map(k=>chip(k,'',RANGES[k][0],inRange(k).length+' 個',S.range===k)).join('')}${chip('all','w3','全部',W.length+' 個',S.range==='all')}${chip('wrong','w3','只練錯題',num(n)+' 個',S.range==='wrong',!n)}</div>
     <button class="btn" data-round="${S.range}">${R?'重新開始一輪':'開始練習'}</button>
