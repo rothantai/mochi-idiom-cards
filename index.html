@@ -155,22 +155,29 @@ mark{background:linear-gradient(transparent 60%,var(--wash2) 60%);color:inherit;
 .rate button:active{transform:translateY(2px)}
 .rate .r0{background:var(--card)}.rate .r1{background:var(--wash2)}.rate .r2{background:var(--ink);color:#fbf8f0;font-weight:700}
 
-/* 答題特效：疊在卡片中央偏上，不擋點按、不影響版面 */
-.fx{position:absolute;left:50%;top:34%;width:240px;height:176px;margin:-88px 0 0 -120px;z-index:4;pointer-events:none;animation:fxout .15s 1.15s forwards}
-.fx::before{content:"";position:absolute;inset:-26px;background:radial-gradient(closest-side,rgba(251,248,240,.96) 55%,rgba(251,248,240,0))}
-.fx .pal{position:absolute;left:60px;top:22px;width:120px;transform-origin:50% 85%;animation:fxpop .5s ease-in-out}
+/* 答題特效：不擋點按、不影響版面。.fx 只是吉祥物背後的一塊淡紙色 */
+.fx{position:absolute;left:50%;top:34%;width:240px;height:176px;margin:-88px 0 0 -120px;z-index:3;pointer-events:none;animation:fxhalo 1.5s both}
+.fx::before{content:"";position:absolute;inset:-40px -26px -26px;background:radial-gradient(closest-side,rgba(251,248,240,.96) 60%,rgba(251,248,240,0))}
+/* 右上緣的吉祥物自己跳到中間：54px 放大到 140px（2.6 倍），0.5 秒彈到、停 0.8 秒、0.5 秒縮回去 */
+#stage .sheet>.pal.fly{width:140px;z-index:4;pointer-events:none;transform-origin:50% 100%;animation:fly 1.8s both}
 /* 答對的印章：蓋下 0.35 秒、停 0.5 秒、縮小移到卡片右下角 0.6 秒，之後停在那裡 */
 .done1{position:absolute;right:-3px;bottom:-5px;width:90px;height:90px;font-size:55px;line-height:90px;z-index:5;pointer-events:none;transform:rotate(-12deg) scale(.62)}
 .done1.go{animation:seal 1.45s}
 .room{float:right;width:66px;height:52px}
 .shake{animation:shake .3s linear}
-@keyframes fxpop{50%{transform:scale(1.3)}}
+@keyframes fly{
+  0%,100%{transform:translate(43px,0) scale(.3857);animation-timing-function:ease-out}
+  16.7%{transform:translate(var(--dx),var(--dy)) scale(1.2);animation-timing-function:ease-in-out}
+  22.5%{transform:translate(var(--dx),var(--dy)) scale(.92);animation-timing-function:ease-in-out}
+  27.8%{transform:translate(var(--dx),var(--dy)) scale(1)}
+  72.2%{transform:translate(var(--dx),var(--dy)) scale(1);animation-timing-function:ease-in-out}
+}
 @keyframes seal{
   0%{transform:translate(var(--dx),var(--dy)) rotate(16deg) scale(2);opacity:0;animation-timing-function:cubic-bezier(.55,0,.9,.55)}
   24.1%{transform:translate(var(--dx),var(--dy)) rotate(-12deg) scale(1);opacity:1}
   58.6%{transform:translate(var(--dx),var(--dy)) rotate(-12deg) scale(1);animation-timing-function:ease-out}
 }
-@keyframes fxout{to{opacity:0}}
+@keyframes fxhalo{0%,100%{opacity:0}16%,84%{opacity:1}}
 @keyframes shake{16%,50%,84%{transform:translateX(-6px)}33%,67%{transform:translateX(6px)}}
 
 /* 小考結果 */
@@ -598,7 +605,7 @@ const scoreOf=e=>e.qs.reduce((n,q,k)=>n+(e.a[k]===q.a?EACH:0),0);
 /* ================= 進度 =================
    S.c[編號]=[學過了, 第幾輪再考, 間隔幾輪, 還要答對幾次才移出錯題, 答錯次數, 答對次數, 上次題型]
    S.rn 是「第幾輪」的計數，間隔用輪數算，不看日期。S.n 是練過幾張，只留給舊版存檔相容。 */
-const APP='v1.4';   // 首頁顯示的版本號
+const APP='v1.5';   // 首頁顯示的版本號
 const KEY='mochi-idiom-v1',VER='0f9fe0b2';
 const blank=()=>({v:1,range:'all',n:0,rn:0,c:{},hist:[],round:null,exam:null});
 let S,saveFailed=false;
@@ -689,16 +696,19 @@ const qHTML=q=>`<div><span class="kind">${KIND[q.t]}</span><p class="q">${q.q.sp
 const expl=q=>{const x=W[q.i];return `<p>正確答案：${fmt(q.o[q.a])}</p><p>${x.w}：${esc(x.def)}</p>${q.x?`<p class="sub">${say(q.x)}</p>`:''}`};
 /* ================= 答題特效 =================
    只在按下答案的那一刻播一次；換卡、離開或重畫時立刻收掉。模擬小考不用。 */
-let fxT=0,fxN=0;
-function stopFx(){clearTimeout(fxT);const f=$('.fx');if(f)f.remove()}
+let fxT=0;
+function stopFx(){clearTimeout(fxT);const f=$('.fx'),m=$('.fly');if(f)f.remove();if(m)m.classList.remove('fly')}
 function cheer(){
-  stopFx();const c=$('#stage .ask'),s=$('#stage .done1');if(!c||!s)return;
-  c.insertAdjacentHTML('beforeend',`<div class="fx" aria-hidden="true">${pal(fxN++,'')}</div>`);
-  // 印章平常就停在卡片右下角；這裡只算出它要從卡片中央偏上的哪裡蓋下去，再走回來
-  const f=$('.fx'),p=$('#play').getBoundingClientRect();
+  stopFx();const c=$('#stage .ask'),s=$('#stage .done1'),m=$('#stage .ask>.pal');if(!c||!s||!m)return;
+  c.insertAdjacentHTML('beforeend','<div class="fx" aria-hidden="true"></div>');
+  // 印章平常停在卡片右下角、吉祥物坐在右上緣；這裡只算出它們要到畫面看得到的哪裡（卡片中央偏上），再走回來
+  const f=$('.fx'),p=$('#play').getBoundingClientRect(),to=(e,x,y)=>{e.style.setProperty('--dx',x+'px');e.style.setProperty('--dy',y+'px')};
   f.style.top=p.top+p.height*.34-c.getBoundingClientRect().top+'px';
-  s.style.setProperty('--dx',f.offsetLeft+191-s.offsetLeft-45+'px');s.style.setProperty('--dy',f.offsetTop+127-s.offsetTop-45+'px');s.classList.add('go');
-  fxT=setTimeout(stopFx,1300);
+  to(s,f.offsetLeft+191-s.offsetLeft-45,f.offsetTop+127-s.offsetTop-45);s.classList.add('go');
+  if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches)return f.remove();
+  m.classList.remove('jump');m.classList.add('fly');
+  to(m,f.offsetLeft+120-m.offsetLeft-m.offsetWidth/2,f.offsetTop+176-m.offsetTop-m.offsetHeight);
+  fxT=setTimeout(stopFx,1850);
 }
 function shake(){
   const s=$('#stage .ask');if(s)s.classList.add('shake');
@@ -714,7 +724,7 @@ function draw(){
     AC.innerHTML=`${last&&n?`<p>接下來考以前學過的 ${n} 個</p>`:''}<button class="btn" data-act="seen">${!last?'下一張':n?'開始測驗':'看完了'}</button>`;
   }else{
     const q=R.cur,fb=R.ph==='fb',right=fb&&R.ans===q.a;
-    ST.innerHTML=`<div class="sheet ask">${pal(R.p,fb?(right?'jump':'tilt'):'idle')}${qHTML(q)}${optsHTML(q,R.ans,fb)}<div class="live" aria-live="polite">${fb?`<div class="exp" id="exp"><p class="rs ${right?'g':'b'}">${right?'答對了！':'再記一次就好'}</p>${right?expl(q).replace(/<\/p>$/,'<i class="room"></i></p>'):expl(q)}</div>`:''}</div>${right?'<span class="seal done1" aria-hidden="true">對</span>':''}</div>`;
+    ST.innerHTML=`<div class="sheet ask">${pal(R.q.slice(R.m,R.p).filter(k=>R.res[k]).length,fb?(right?'jump':'tilt'):'idle')}${qHTML(q)}${optsHTML(q,R.ans,fb)}<div class="live" aria-live="polite">${fb?`<div class="exp" id="exp"><p class="rs ${right?'g':'b'}">${right?'答對了！':'再記一次就好'}</p>${right?expl(q).replace(/<\/p>$/,'<i class="room"></i></p>'):expl(q)}</div>`:''}</div>${right?'<span class="seal done1" aria-hidden="true">對</span>':''}</div>`;
     AC.innerHTML=fb?`<p>${right?'這個成語，你覺得：':'這個成語放進錯題了，你覺得：'}</p><div class="rate"><button class="r0" data-rate="0">忘記</button><button class="r1" data-rate="1">模糊</button><button class="r2" data-rate="2">記得</button></div>`:'';
   }
   if(R.ph==='fb'){const e=$('#exp');if(e&&e.scrollIntoView)e.scrollIntoView({block:'nearest'})}else ST.scrollTop=0;
