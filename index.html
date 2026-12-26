@@ -85,10 +85,12 @@ h2{font-size:19px}
 .zy i{font-style:normal;display:flex;flex-direction:column;align-items:center;width:1em}
 .zy i span{position:relative}
 /* 聲調放在最後一個符號的右上方 */
-.zy u{position:absolute;left:.5em;top:-.42em;font-size:1.7em;line-height:1;text-decoration:none}
+.zy .tn{position:absolute;left:.98em;top:-.56em;width:.72em;height:.6em;margin:0}
 .lab{display:block;font-size:14px;color:var(--soft);margin-top:12px}
 .lab:first-child{margin-top:0}
 .tip{background:#fbe7b8;border-radius:10px;padding:8px 12px;margin-top:14px;font-size:16px;color:#5f460e}
+.tn{display:inline-block;width:.46em;height:.38em;margin:0 .06em;vertical-align:.42em;overflow:visible}
+.tn path{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 mark{background:linear-gradient(transparent 58%,var(--t) 58%);color:inherit}
 .kind{display:inline-block;font-size:14px;color:var(--td);background:var(--t2);border-radius:20px;padding:2px 12px;margin-bottom:8px}
 .q{font-size:20px;line-height:1.55;overflow-wrap:anywhere}
@@ -443,7 +445,10 @@ const ROUND=10,CLEAR=2;   // 一輪 10 個；錯題要再答對 2 次才會移�
 /* ================= 工具 ================= */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=s=>esc(s).replace(/\[\[(.+?)\]\]/g,'<em>$1</em>');       // 題目裡的 [[字]] 會加底色
+/* 聲調自己畫：手機字型裡的「ˇ」太小，看不清楚 */
+const TONE={'ˊ':'M3 13 15 2','ˇ':'M2.500 2 9 13 15.500 2','ˋ':'M3 2 15 13'},tone=c=>`<svg class="tn" viewBox="0 0 18 15" role="img" aria-label="${c}"><path d="${TONE[c]}"/></svg>`;
+const say=s=>esc(s).replace(/[ˊˇˋ]/g,tone);
+const fmt=s=>say(s).replace(/\[\[(.+?)\]\]/g,'<em>$1</em>');       // 題目裡的 [[字]] 會加底色
 const pick=a=>a[Math.random()*a.length|0];
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 
@@ -598,16 +603,16 @@ function nextQ(i){
   S.c[i][6]=TYPES.indexOf(t)+1;S.round.lt=t;
   return question(t,i,S.round.r==='wrong'?inRange('all'):inRange(S.round.r));
 }
-const zhuyin=s=>{const dot=s[0]==='˙',b=s.replace(/[ˊˇˋ˙]/g,''),t=(s.match(/[ˊˇˋ]/)||[''])[0];return `<span class="zy" aria-hidden="true"><i>${dot?'<span>˙</span>':''}${[...b].map((c,k)=>`<span>${c}${t&&k===b.length-1?`<u>${t}</u>`:''}</span>`).join('')}</i></span>`};
+const zhuyin=s=>{const dot=s[0]==='˙',b=s.replace(/[ˊˇˋ˙]/g,''),t=(s.match(/[ˊˇˋ]/)||[''])[0];return `<span class="zy" aria-hidden="true"><i>${dot?'<span>˙</span>':''}${[...b].map((c,k)=>`<span>${c}${t&&k===b.length-1?tone(t):''}</span>`).join('')}</i></span>`};
 const big=x=>`<div class="idiom" role="img" aria-label="${x.w}，${x.z.join(' ')}">${[...x.w].map((c,k)=>`<span>${c}${zhuyin(x.z[k])}</span>`).join('')}</div>`;
-const meetCard=x=>`${big(x)}<span class="lab">意思</span><p>${esc(x.def)}</p><span class="lab">例句</span><p>${esc(x.ex).replace(x.w,`<mark>${x.w}</mark>`)}</p>${x.tip?`<p class="tip">小心：${esc(x.tip)}</p>`:''}`;
+const meetCard=x=>`${big(x)}<span class="lab">意思</span><p>${esc(x.def)}</p><span class="lab">例句</span><p>${esc(x.ex).replace(x.w,`<mark>${x.w}</mark>`)}</p>${x.tip?`<p class="tip">小心：${say(x.tip)}</p>`:''}`;
 function optsHTML(q,ans,show){
   return `<div class="opts ${q.s==='one'?'one':q.s==='big'?'two big':'two'}${show?' done':''}">`+q.o.map((o,k)=>{
     const c=show?(k===q.a?'ok':k===ans?'no':''):(k===ans?'pick':'');
     return `<button data-opt="${k}"${c?` class="${c}"`:''}${show?' aria-disabled="true"':''}${!show&&k===ans?' aria-pressed="true"':''}>${fmt(o)}</button>`}).join('')+'</div>';
 }
 const qHTML=q=>`<span class="kind">${KIND[q.t]}</span><p class="q">${q.q.split('\n').map(fmt).join('<br>')}</p>`;
-const expl=q=>{const x=W[q.i];return `<p>正確答案：${fmt(q.o[q.a])}</p><p>${x.w}：${esc(x.def)}</p>${q.x?`<p class="sub">${esc(q.x)}</p>`:''}`};
+const expl=q=>{const x=W[q.i];return `<p>正確答案：${fmt(q.o[q.a])}</p><p>${x.w}：${esc(x.def)}</p>${q.x?`<p class="sub">${say(q.x)}</p>`:''}`};
 function draw(){
   const R=S.round,i=R.q[R.p],x=W[i];
   $('#track').style.width=100*R.p/R.q.length+'%';$('#count').textContent=`${R.p+1}／${R.q.length}`;
@@ -700,7 +705,7 @@ function test(){
 function wrong(){
   const ws=wrongs();
   V.innerHTML=`<h1 class="title">錯題清單</h1><p class="sub">答錯的會放進來，之後再答對 ${CLEAR} 次就會移出。</p>
-  ${ws.length?`<div class="sheet"><button class="btn" data-round="wrong">只練錯題（${ws.length} 個）</button></div><section class="sheet">${ws.map(i=>`<div class="item"><p class="n">${W[i].w}</p><p class="sub">${W[i].z.join(' ')}</p><p>${esc(W[i].def)}</p><p class="sub">再答對 ${S.c[i][3]} 次就移出</p></div>`).join('')}</section>`:`<div class="mid">${cat('sleep','width:170px;margin:36px auto 12px')}<p>目前沒有錯題，麻糬睡著了。</p></div>`}`;
+  ${ws.length?`<div class="sheet"><button class="btn" data-round="wrong">只練錯題（${ws.length} 個）</button></div><section class="sheet">${ws.map(i=>`<div class="item"><p class="n">${W[i].w}</p><p class="sub">${say(W[i].z.join(' '))}</p><p>${esc(W[i].def)}</p><p class="sub">再答對 ${S.c[i][3]} 次就移出</p></div>`).join('')}</section>`:`<div class="mid">${cat('sleep','width:170px;margin:36px auto 12px')}<p>目前沒有錯題，麻糬睡著了。</p></div>`}`;
 }
 function parent(){
   const ws=W.filter(x=>isWrong(x.i)).sort((a,b)=>S.c[b.i][4]-S.c[a.i][4]),pc=r=>{const p=inRange(r),d=p.filter(isDone).length;return [d,p.length,Math.round(100*d/p.length)]};
