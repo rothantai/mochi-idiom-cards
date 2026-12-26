@@ -485,7 +485,7 @@ const RANGES={all:['全部',68,91],a:['68–75 頁',68,75],b:['76–83 頁',76,8
 const inRange=r=>W.filter(x=>x.p>=RANGES[r][1]&&x.p<=RANGES[r][2]).map(x=>x.i);
 const KIND={xyy:'形音義',zh:'綜合測驗',yy:'成語運用',gz:'國字練習',zy:'注音練習'},TYPES=Object.keys(KIND);
 const PLAN=[['xyy',5],['zh',5],['yy',5],['gz',5],['zy',4]],EACH=4,FULL=96;
-const ROUND=10,CLEAR=2;   // 一輪 10 個；錯題要再答對 2 次才會移出
+const ROUND=10,CLEAR=2;   // 一輪最多 10 張相遇卡＋10 題測驗；錯題要再答對 2 次才會移出
 
 /* ================= 工具 ================= */
 const $=s=>document.querySelector(s);
@@ -580,14 +580,22 @@ function makeExam(r){
 const scoreOf=e=>e.qs.reduce((n,q,k)=>n+(e.a[k]===q.a?EACH:0),0);
 
 /* ================= 進度 =================
-   S.c[編號]=[看過成語卡, 再出現順位, 熟悉度, 還要答對幾次才移出錯題, 答錯次數, 答對次數, 上次題型]
-   S.n 是「已經練過幾張」的計數，間隔重複用它排順序，不看日期。 */
-const APP='v1.1';   // 首頁顯示的版本號
+   S.c[編號]=[學過了, 第幾輪再考, 間隔幾輪, 還要答對幾次才移出錯題, 答錯次數, 答對次數, 上次題型]
+   S.rn 是「第幾輪」的計數，間隔用輪數算，不看日期。S.n 是練過幾張，只留給舊版存檔相容。 */
+const APP='v1.2';   // 首頁顯示的版本號
 const KEY='mochi-idiom-v1',VER='0f9fe0b2';
-const blank=()=>({v:1,range:'all',n:0,c:{},hist:[],round:null,exam:null});
+const blank=()=>({v:1,range:'all',n:0,rn:0,c:{},hist:[],round:null,exam:null});
 let S,saveFailed=false;
 const int=(x,lo,hi)=>Number.isInteger(x)&&x>=lo&&x<=hi;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));saveFailed=false}catch(e){saveFailed=true}}
+/* v1.1 以前的進度：間隔用「張數」算。看過或練過的都算學過，錯題照舊，間隔換算成輪數 */
+function upgrade(r){
+  for(const c of Object.values(r.c)){
+    c[0]=c[0]||c[6]?1:0;
+    c[1]=c[3]||c[1]<=r.n?0:Math.min(MAXGAP,Math.ceil((c[1]-r.n)/ROUND));
+    c[2]=[1,2,4,10,MAXGAP][Math.min(c[2],4)];
+  }
+}
 /* 讀進來的進度都先檢查，格式不對就回傳 null */
 function clean(o){
   if(!o||o.v!==1||!o.c||typeof o.c!=='object'||!int(o.n,0,1e7)||!Array.isArray(o.hist))return null;
@@ -595,6 +603,7 @@ function clean(o){
   for(const k of Object.keys(o.c)){const c=o.c[k];if(!W[k])continue;
     if(!Array.isArray(c)||c.length!==7||!c.every(x=>int(x,0,1e7))||c[3]>CLEAR||c[6]>TYPES.length)return null;r.c[k]=c.slice()}
   for(const h of o.hist){if(!h||!RANGES[h.r]||!int(h.s,0,FULL)||!int(h.d,0,1e6)||!Array.isArray(h.w)||!h.w.every(i=>W[i]))return null;r.hist.push({d:h.d,r:h.r,s:h.s,w:h.w.slice()})}
+  if(int(o.rn,0,1e7))r.rn=o.rn;else upgrade(r);
   return r;
 }
 const okQ=q=>q&&W[q.i]&&KIND[q.t]&&typeof q.q==='string'&&Array.isArray(q.o)&&q.o.length===4&&int(q.a,0,3);
@@ -604,7 +613,7 @@ function load(){
   // 進行到一半的練習與小考；題庫改版後就不沿用
   if(o&&o.ver===VER){
     const r=o.round,e=o.exam;
-    if(r&&Array.isArray(r.q)&&r.q.length&&r.q.every(i=>W[i])&&int(r.p,0,r.q.length-1)&&['meet','test','fb'].includes(r.ph)&&(r.ph==='meet'||okQ(r.cur))&&r.res&&Array.isArray(r.rep))S.round=r;
+    if(r&&Array.isArray(r.q)&&r.q.length&&r.q.every(i=>W[i])&&int(r.p,0,r.q.length-1)&&int(r.m,0,ROUND)&&['meet','test','fb'].includes(r.ph)&&(r.ph==='meet')===(r.p<r.m)&&(r.ph==='meet'||okQ(r.cur))&&r.res)S.round=r;
     if(e&&RANGES[e.r]&&Array.isArray(e.qs)&&e.qs.length===24&&e.qs.every(okQ)&&Array.isArray(e.a)&&e.a.length===24&&int(e.i,0,23))S.exam=e;
   }
   S.ver=VER;
@@ -613,24 +622,23 @@ const card=i=>S.c[i]||(S.c[i]=[0,0,0,0,0,0,0]);
 const isWrong=i=>!!S.c[i]&&S.c[i][3]>0;
 const isDone=i=>!!S.c[i]&&S.c[i][5]>0&&S.c[i][3]===0;
 const wrongs=()=>W.filter(x=>isWrong(x.i)).map(x=>x.i).sort((a,b)=>S.c[a][1]-S.c[b][1]);
-function record(i,right){const c=card(i);if(right){c[5]++;if(c[3])c[3]--}else{c[4]++;c[3]=CLEAR;c[2]=0;c[1]=S.n}}
-/* 0 忘記、1 模糊、2 記得：數字越大排越後面；答錯的就算按「記得」也只當成「模糊」 */
-const GAP=[15,40,100,250];
+function record(i,right){const c=card(i);if(right){c[5]++;if(c[3])c[3]--}else{c[4]++;c[3]=CLEAR;c[1]=S.rn+1}}
+/* 對錯決定方向，按鈕決定快慢（g：0 忘記、1 模糊、2 記得）。
+   答對：間隔一定拉長，記得拉最多；答錯：下一輪就再考，按鈕只影響之後拉長得多快。 */
+const MAXGAP=16;
 function rateCard(i,g,right){
-  const c=card(i);S.n++;
-  if(!right&&g===2)g=1;
-  if(g===0){c[2]=0;c[1]=S.n+3}
-  else if(g===1)c[1]=S.n+8;
-  else{c[1]=S.n+GAP[Math.min(c[2],GAP.length-1)];c[2]++}
+  const c=card(i);S.n++;c[0]=1;
+  if(right){c[2]=Math.min(c[3]?3:MAXGAP,Math.max(2,g===2?c[2]*2+2:c[2]+1+g));c[1]=S.rn+c[2]}   // 還在錯題裡的最多隔 3 輪
+  else{c[2]=Math.min(c[2],g);c[1]=S.rn+1}
 }
-/* 一輪 10 個：錯題和到期的先出，留位置給新的，最後才補還不急的 */
-function pickRound(r){
-  if(r==='wrong')return wrongs().slice(0,ROUND);
-  const pool=inRange(r),met=pool.filter(i=>S.c[i]&&(S.c[i][0]||S.c[i][3])),fresh=pool.filter(i=>!met.includes(i));
-  const by=(a,b)=>(S.c[b][3]>0)-(S.c[a][3]>0)||S.c[a][1]-S.c[b][1];
-  const due=met.filter(i=>S.c[i][1]<=S.n).sort(by),later=met.filter(i=>S.c[i][1]>S.n).sort((a,b)=>S.c[a][1]-S.c[b][1]);
-  const first=due.slice(0,fresh.length?6:ROUND);
-  return [...first,...fresh,...due.slice(first.length),...later].slice(0,ROUND);
+const learned=i=>!!S.c[i]&&S.c[i][0]===1;
+/* 相遇卡：範圍裡還沒學過的，照頁碼順序；小考答錯過的先看 */
+const pickMeet=r=>inRange(r).filter(i=>!learned(i)).sort((a,b)=>isWrong(b)-isWrong(a)||a-b).slice(0,ROUND);
+/* 測驗：只從已學池抽。該考而且等最久的先抽，同一輪到期的隨機；到期的錯題先保留一半名額 */
+function pickTest(r,rn){
+  const pool=shuffle(r==='wrong'?W.map(x=>x.i).filter(isWrong):inRange(r).filter(learned)).sort((a,b)=>S.c[a][1]-S.c[b][1]);
+  const bad=pool.filter(i=>isWrong(i)&&S.c[i][1]<=rn).slice(0,ROUND/2);
+  return shuffle([...bad,...pool.filter(i=>!bad.includes(i))].slice(0,ROUND));
 }
 
 /* ================= 練習流程 ================= */
@@ -642,11 +650,12 @@ const pal=(k,m,st)=>{const u='w'+(++uid);return `<div class="pal ${m}"${st?` sty
 const pals=(m,w)=>`<div class="pals" style="--w:${w}px">${pal(0,m)}${pal(1,m)}</div>`;
 function open(m){mode=m;V.hidden=$('#nav').hidden=true;$('#play').hidden=false;window.scrollTo(0,0)}
 function close(t){mode=null;V.hidden=$('#nav').hidden=false;$('#play').hidden=true;ST.innerHTML=AC.innerHTML='';go(t)}
+/* 一輪：先看相遇卡，再考以前學過的。測驗名單在開始時就抽好，所以不會抽到這一輪剛看的 */
 function startRound(r){
-  const q=pickRound(r);if(!q.length)return go('wrong');
-  S.round={r,q,p:0,ph:'',cur:null,ans:null,res:{},rep:[]};enter();save();open('round');draw();
+  const meet=r==='wrong'?[]:pickMeet(r),q=[...meet,...pickTest(r,S.rn+1)];if(!q.length)return go('wrong');
+  S.rn++;S.round={r,q,m:meet.length,p:0,ph:'',cur:null,ans:null,res:{}};enter();save();open('round');draw();
 }
-function enter(){const R=S.round,i=R.q[R.p];R.ph=card(i)[0]?'test':'meet';R.cur=null;R.ans=null;if(R.ph==='test')R.cur=nextQ(i)}
+function enter(){const R=S.round;R.ph=R.p<R.m?'meet':'test';R.cur=R.ans=null;if(R.ph==='test')R.cur=nextQ(R.q[R.p])}
 function nextQ(i){
   const last=S.c[i][6],prev=S.round.lt,ts=TYPES.filter((t,k)=>k+1!==last&&t!==prev),t=pick(ts);
   S.c[i][6]=TYPES.indexOf(t)+1;S.round.lt=t;
@@ -667,7 +676,8 @@ function draw(){
   $('#track').style.width=100*R.p/R.q.length+'%';$('#count').textContent=`${R.p+1}／${R.q.length}`;
   if(R.ph==='meet'){
     ST.innerHTML=`<div class="sheet">${pal(R.p,'idle')}${meetCard(x)}</div>`;
-    AC.innerHTML='<button class="btn" data-act="test">開始測驗</button>';
+    const last=R.p===R.m-1,n=R.q.length-R.m;
+    AC.innerHTML=`<p>${last&&n?`接下來考以前學過的 ${n} 個`:'先認識就好，這一輪不會考它'}</p><button class="btn" data-act="seen">${!last?'下一張':n?'開始測驗':'看完了'}</button>`;
   }else{
     const q=R.cur,fb=R.ph==='fb',right=fb&&R.ans===q.a;
     ST.innerHTML=`<div class="sheet ask">${pal(R.p,fb?(right?'jump':'tilt'):'idle')}${qHTML(q)}${optsHTML(q,R.ans,fb)}<div class="live" aria-live="polite">${fb?`<div class="exp" id="exp">${right?'<span class="seal" aria-hidden="true">對</span>':''}<p class="rs ${right?'g':'b'}">${right?'答對了！':'再記一次就好'}</p>${expl(q)}</div>`:''}</div></div>`;
@@ -675,24 +685,21 @@ function draw(){
   }
   if(R.ph==='fb'){const e=$('#exp');if(e&&e.scrollIntoView)e.scrollIntoView({block:'nearest'})}else ST.scrollTop=0;
 }
-function beginTest(){const R=S.round;if(R.ph!=='meet')return;const i=R.q[R.p];card(i)[0]=1;R.ph='test';R.cur=nextQ(i);save();draw()}
+/* 看完相遇卡：放進已學池，最快下一輪才會考 */
+function seen(){const R=S.round;if(R.ph!=='meet')return;const c=card(R.q[R.p]);c[0]=1;c[1]=S.rn+1;c[2]=1;next()}
+function next(){const R=S.round;if(++R.p>=R.q.length)return endRound();enter();save();draw()}
 function answer(k){
   const R=S.round;if(R.ph!=='test')return;
-  const i=R.cur.i,right=k===R.cur.a;R.ans=k;R.ph='fb';record(i,right);
-  if(!(i in R.res))R.res[i]=right?1:0;save();draw();
+  const i=R.cur.i,right=k===R.cur.a;R.ans=k;R.ph='fb';record(i,right);R.res[i]=right?1:0;save();draw();
 }
 function rate(g){
   const R=S.round;if(R.ph!=='fb')return;
-  const i=R.cur.i;rateCard(i,g,R.ans===R.cur.a);
-  // 忘記的這一輪稍後再出現一次，而且會先看成語卡
-  if(g===0){S.c[i][0]=0;if(!R.rep.includes(i)){R.rep.push(i);R.q.splice(Math.min(R.p+4,R.q.length),0,i)}}
-  if(++R.p>=R.q.length)return endRound();
-  enter();save();draw();
+  rateCard(R.cur.i,g,R.ans===R.cur.a);next();
 }
 function endRound(){
   const R=S.round,ids=Object.keys(R.res).map(Number),ok=ids.filter(i=>R.res[i]).length,bad=ids.filter(i=>!R.res[i]),left=R.r==='wrong'?wrongs().length:1;
   S.round=null;save();close('home');
-  V.innerHTML=`<div class="mid"><h1 class="title">這一輪完成了！</h1><p class="sub">第一次就答對 ${ok} 個，共 ${ids.length} 個成語</p>${pals(bad.length?'idle':'jump',112)}</div>
+  V.innerHTML=`<div class="mid"><h1 class="title">這一輪完成了！</h1><p class="sub">${R.m?`認識了 ${R.m} 個新成語，${ids.length?'':'下一輪開始會考到'}`:''}${ids.length?`考了 ${ids.length} 個學過的，答對 ${ok} 個`:''}</p>${pals(bad.length?'idle':'jump',112)}</div>
     ${bad.length?`<section class="sheet"><h2>再看一眼</h2>${bad.map(i=>`<div class="item"><p class="n">${W[i].w}</p><p>${esc(W[i].def)}</p></div>`).join('')}</section>`:''}
     <div class="sheet bare">${left?`<button class="btn" data-round="${R.r}">再來一輪</button>`:'<p class="mid" style="margin-bottom:14px">錯題都複習完了！</p>'}<button class="btn light" data-go="home">先休息</button></div>`;
   window.scrollTo(0,0);
@@ -775,7 +782,7 @@ function parent(){
 
 /* ================= 存檔碼 ================= */
 const sum=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)};
-function encode(){const b=btoa(JSON.stringify({v:1,range:S.range,n:S.n,c:S.c,hist:S.hist}));return 'IDIOM1.'+sum(b)+'.'+b}
+function encode(){const b=btoa(JSON.stringify({v:1,range:S.range,n:S.n,rn:S.rn,c:S.c,hist:S.hist}));return 'IDIOM1.'+sum(b)+'.'+b}
 function decode(t){const m=/^IDIOM1\.([0-9a-z]+)\.([A-Za-z0-9+/=]+)$/.exec(t.replace(/\s+/g,''));if(!m||sum(m[2])!==m[1])return null;try{return clean(JSON.parse(atob(m[2])))}catch(e){return null}}
 let incoming=null;
 async function copy(){const o=$('#out');let ok=false;try{await navigator.clipboard.writeText(o.value);ok=true}catch(e){o.focus();o.setSelectionRange(0,o.value.length);try{ok=document.execCommand('copy')}catch(_){}}
@@ -800,7 +807,7 @@ document.addEventListener('click',e=>{
   else if(x.rate)rate(+x.rate);
   else if(x.num){ask=false;E.i=+x.num;save();drawExam()}
   else if(x.opt){if(mode==='round')answer(+x.opt);else if(mode==='exam'&&!E.done){E.a[E.i]=+x.opt;save();const y=ST.scrollTop;drawExam();ST.scrollTop=y}}
-  else if(x.act==='test')beginTest();
+  else if(x.act==='seen')seen();
   else if(x.act==='resume'){open('round');draw()}
   else if(x.act==='cont'){ask=false;open('exam');drawExam()}
   else if(x.act==='result')result();
