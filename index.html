@@ -43,7 +43,7 @@ h1,h2,b{font-weight:700}
 h2{font-size:21px}
 .view{flex:1;padding:calc(20px + env(safe-area-inset-top)) 20px calc(112px + env(safe-area-inset-bottom))}
 .title{font-size:29px;line-height:1.35;letter-spacing:.06em}
-/* 硃砂紅只用在：標題小印、答對的印章、錯題數字、答題進度條 */
+/* 硃砂紅只用在：標題小印、答對的印章、錯題數字、答題進度條、朗讀按鈕 */
 .seal{background:var(--t-seal) 50%/100% 100% no-repeat;color:#fdf6ec;font-weight:700;text-align:center;letter-spacing:0;text-indent:0}
 .title .seal{position:absolute;width:28px;height:28px;margin:-2px 0 0 2px;font-size:18px;line-height:28px;transform:rotate(-4deg)}
 .wn{color:var(--red);font-weight:700}
@@ -116,6 +116,22 @@ h2{font-size:21px}
 .zy .tn{position:absolute;left:1em;top:-.36em;width:.58em;height:.48em;margin:0}
 .lab{display:block;font-size:15px;color:var(--soft);margin-top:12px}
 .lab:first-child{margin-top:0}
+/* 朗讀按鈕：平常墨框加硃砂聲波，播放中整顆轉紅，不能播時變虛線加斜槓 */
+.spk{flex:none;width:44px;height:44px;padding:0;border:1.5px solid var(--ink);border-radius:50% 46% 52% 47%/47% 52% 46% 50%;background:var(--card)}
+.spk svg{display:block;width:26px;height:26px;margin:auto;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.spk .bd{fill:currentColor}
+.spk .wv{stroke:var(--red)}
+.spk .sl{display:none}
+.spk:active{transform:translateY(2px)}
+.spk.on{background:var(--red);border-color:var(--red);color:#fdf6ec}
+.spk.on .wv{stroke:currentColor;animation:wave .7s ease-in-out infinite alternate}
+.spk.off{border-style:dashed;border-color:#b5afa2;background:var(--wash);color:#8d877b;cursor:not-allowed}
+.spk.off .wv{display:none}
+.spk.off .sl{display:inline}
+@keyframes wave{from{opacity:.35}}
+.lr{display:flex;align-items:center;justify-content:space-between}
+.exp .say{display:flow-root}
+.say .spk{float:left;margin:4px 10px 2px 0}
 .tip{background:var(--wash);border-left:5px solid var(--ink);padding:8px 12px;margin-top:14px;font-size:17px}
 .nb{white-space:nowrap}
 .tn{display:inline-block;width:.46em;height:.38em;margin:0 .06em;vertical-align:.42em;overflow:visible}
@@ -191,6 +207,8 @@ mark{background:linear-gradient(transparent 60%,var(--wash2) 60%);color:inherit;
 .item{padding:14px 0;border-bottom:1.5px dashed var(--line)}
 .item:last-child{border:0;padding-bottom:0}
 .item .n{font-size:23px;font-weight:700}
+.item .n:has(.spk){display:flex;align-items:center;gap:10px}
+.item .n .spk{margin:-4px 0}
 .item p{font-size:17px}
 .item em{font-style:normal;font-weight:700;border-bottom:2px solid var(--ink)}
 
@@ -605,7 +623,7 @@ const scoreOf=e=>e.qs.reduce((n,q,k)=>n+(e.a[k]===q.a?EACH:0),0);
 /* ================= 進度 =================
    S.c[編號]=[學過了, 第幾輪再考, 間隔幾輪, 還要答對幾次才移出錯題, 答錯次數, 答對次數, 上次題型]
    S.rn 是「第幾輪」的計數，間隔用輪數算，不看日期。S.n 是練過幾張，只留給舊版存檔相容。 */
-const APP='v1.5';   // 首頁顯示的版本號
+const APP='v1.6';   // 首頁顯示的版本號
 const KEY='mochi-idiom-v1',VER='0f9fe0b2';
 const blank=()=>({v:1,range:'all',n:0,rn:0,c:{},hist:[],round:null,exam:null});
 let S,saveFailed=false;
@@ -671,8 +689,20 @@ let tab='home',mode=null;
 let uid=0;
 const pal=(k,m,st)=>{const u='w'+(++uid);return `<div class="pal ${m}"${st?` style="${st}"`:''}>${PALS[k%2].replace(/id="(w\d?)"/g,`id="$1${u}"`).replace(/#(w\d?)\)/g,`#$1${u})`)}</div>`};
 const pals=(m,w)=>`<div class="pals" style="--w:${w}px">${pal(0,m)}${pal(1,m)}</div>`;
-function open(m){mode=m;V.hidden=$('#nav').hidden=true;$('#play').hidden=false;window.scrollTo(0,0)}
+function open(m){hush();mode=m;V.hidden=$('#nav').hidden=true;$('#play').hidden=false;window.scrollTo(0,0)}
 function close(t){stopFx();mode=null;V.hidden=$('#nav').hidden=false;$('#play').hidden=true;ST.innerHTML=AC.innerHTML='';go(t)}
+/* ================= 朗讀 =================
+   只播 audio/ 裡預先做好的 mp3。作答前的畫面不能放這顆按鈕，注音題會洩漏答案。 */
+const spk=x=>`<button class="spk" data-say="${x.i}" aria-label="朗讀「${x.w}」"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bd" d="M4 9.500h3.500L12 5.500v13L7.500 14.500H4z"/><path class="wv" d="M15 9.300q2 2.700 0 5.400M17.800 7q3.700 5 0 10"/><path class="sl" d="M15.500 9.500l5 5M20.500 9.500l-5 5"/></svg></button>`;
+let snd=null,sndB=null;
+function hush(){const a=snd,b=sndB;snd=sndB=null;if(a)a.pause();if(b)b.classList.remove('on')}
+function speak(b){
+  hush();
+  const w=W[b.dataset.say].w,a=new Audio('audio/'+encodeURIComponent(w)+'.mp3'),end=()=>{if(snd===a)hush()};
+  const bad=()=>{if(snd!==a)return;hush();b.classList.add('off');b.disabled=true;b.setAttribute('aria-label',`「${w}」目前無法朗讀`)};
+  snd=a;sndB=b;b.classList.add('on');a.onended=a.onpause=end;a.onerror=bad;
+  const p=a.play();if(p)p.catch(e=>e.name==='NotSupportedError'?bad():end());
+}
 /* 一輪：先看相遇卡，再考以前學過的。測驗名單在開始時就抽好，所以不會抽到這一輪剛看的 */
 function startRound(r){
   const meet=r==='wrong'?[]:pickMeet(r),q=[...meet,...pickTest(r,S.rn+1)];if(!q.length)return go('wrong');
@@ -686,14 +716,14 @@ function nextQ(i){
 }
 const zhuyin=s=>{const dot=s[0]==='˙',b=s.replace(/[ˊˇˋ˙]/g,''),t=(s.match(/[ˊˇˋ]/)||[''])[0];return `<span class="zy" aria-hidden="true"><i>${dot?'<span>˙</span>':''}${[...b].map((c,k)=>`<span>${c}${t&&k===b.length-1?tone(t):''}</span>`).join('')}</i></span>`};
 const big=x=>`<div class="idiom" role="img" aria-label="${x.w}，${x.z.join(' ')}">${[...x.w].map((c,k)=>`<span>${c}${zhuyin(x.z[k])}</span>`).join('')}</div>`;
-const meetCard=x=>`${big(x)}<span class="lab">意思</span><p>${esc(x.def)}</p><span class="lab">例句</span><p>${esc(x.ex).replace(x.w,`<mark>${x.w}</mark>`)}</p>${x.tip?`<p class="tip">小心：${say(x.tip)}</p>`:''}`;
+const meetCard=x=>`${big(x)}<div class="lr"><span class="lab">意思</span>${spk(x)}</div><p>${esc(x.def)}</p><span class="lab">例句</span><p>${esc(x.ex).replace(x.w,`<mark>${x.w}</mark>`)}</p>${x.tip?`<p class="tip">小心：${say(x.tip)}</p>`:''}`;
 function optsHTML(q,ans,show){
   return `<div class="opts ${q.s==='one'?'one':q.s==='big'?'two big':'two'}${show?' done':''}">`+q.o.map((o,k)=>{
     const c=show?(k===q.a?'ok':k===ans?'no':''):(k===ans?'pick':'');
     return `<button data-opt="${k}"${c?` class="${c}"`:''}${show?' aria-disabled="true"':''}${!show&&k===ans?' aria-pressed="true"':''}>${fmt(o)}</button>`}).join('')+'</div>';
 }
 const qHTML=q=>`<div><span class="kind">${KIND[q.t]}</span><p class="q">${q.q.split('\n').map(fmt).join('<br>')}</p></div>`;
-const expl=q=>{const x=W[q.i];return `<p>正確答案：${fmt(q.o[q.a])}</p><p>${x.w}：${esc(x.def)}</p>${q.x?`<p class="sub">${say(q.x)}</p>`:''}`};
+const expl=q=>{const x=W[q.i];return `<p>正確答案：${fmt(q.o[q.a])}</p><p class="say">${spk(x)}${x.w}：${esc(x.def)}</p>${q.x?`<p class="sub">${say(q.x)}</p>`:''}`};
 /* ================= 答題特效 =================
    只在按下答案的那一刻播一次；換卡、離開或重畫時立刻收掉。模擬小考不用。 */
 let fxT=0;
@@ -715,7 +745,7 @@ function shake(){
   try{if(navigator.vibrate)navigator.vibrate(80)}catch(e){}   // iPhone 沒有震動功能就只震卡片
 }
 function draw(){
-  stopFx();
+  stopFx();hush();
   const R=S.round,i=R.q[R.p],x=W[i];
   $('#track').style.width=100*R.p/R.q.length+'%';$('#count').textContent=`${R.p+1}／${R.q.length}`;
   if(R.ph==='meet'){
@@ -781,7 +811,7 @@ function result(){
 }
 
 /* ================= 頁面 ================= */
-function go(t){tab=t;[...$('#nav').children].forEach(b=>{const on=b.dataset.go===t;b.classList.toggle('on',on);on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});({home,test,wrong,parent})[t]();window.scrollTo(0,0)}
+function go(t){hush();tab=t;[...$('#nav').children].forEach(b=>{const on=b.dataset.go===t;b.classList.toggle('on',on);on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});({home,test,wrong,parent})[t]();window.scrollTo(0,0)}
 const num=n=>n?`<span class="wn">${n}</span>`:n;   // 錯題數字
 const chip=(k,cls,name,small,on,off)=>`<button data-range="${k}" class="${cls}${on?' on':''}" aria-pressed="${on}"${off?' disabled':''}>${name}<small>${small}</small></button>`;
 function home(){
@@ -806,7 +836,7 @@ function test(){
 function wrong(){
   const ws=wrongs();
   V.innerHTML=`<h1 class="title">錯題清單</h1><p class="sub">答錯的會放進來，之後再答對 ${CLEAR} 次就會移出。</p>
-  ${ws.length?`<div class="sheet bare"><button class="btn" data-round="wrong">只練錯題（${num(ws.length)} 個）</button></div><section class="sheet">${ws.map(i=>`<div class="item"><p class="n">${W[i].w}</p><p class="sub">${say(W[i].z.join(' '))}</p><p>${esc(W[i].def)}</p><p class="sub">再答對 ${S.c[i][3]} 次就移出</p></div>`).join('')}</section>`:`<div class="mid">${pals('sleep',124)}<p>目前沒有錯題，兔子和狐狸都睡著了。</p></div>`}`;
+  ${ws.length?`<div class="sheet bare"><button class="btn" data-round="wrong">只練錯題（${num(ws.length)} 個）</button></div><section class="sheet">${ws.map(i=>`<div class="item"><p class="n">${W[i].w}${spk(W[i])}</p><p class="sub">${say(W[i].z.join(' '))}</p><p>${esc(W[i].def)}</p><p class="sub">再答對 ${S.c[i][3]} 次就移出</p></div>`).join('')}</section>`:`<div class="mid">${pals('sleep',124)}<p>目前沒有錯題，兔子和狐狸都睡著了。</p></div>`}`;
 }
 function parent(){
   const ws=W.filter(x=>isWrong(x.i)).sort((a,b)=>S.c[b.i][4]-S.c[a.i][4]),pc=r=>{const p=inRange(r),d=p.filter(isDone).length;return [d,p.length,Math.round(100*d/p.length)]};
@@ -844,6 +874,7 @@ document.addEventListener('click',e=>{
   const x=b.dataset,E=S.exam;
   if(b.id==='quit'){const t=mode==='exam'?'test':'home';ask=false;save();close(t)}
   else if(x.go)go(x.go);
+  else if(x.say)speak(b);
   else if(x.range){S.range=x.range;save();const y=window.scrollY;home();window.scrollTo(0,y)}
   else if(x.er){S.er=x.er;save();const y=window.scrollY;test();window.scrollTo(0,y)}
   else if(x.round)startRound(x.round);
@@ -865,6 +896,8 @@ document.addEventListener('click',e=>{
   else if(x.act==='restore')restore();
 });
 load();go('home');
+/* 離線快取：等畫面都載入好才註冊；不支援或失敗就照常連線使用 */
+if('serviceWorker' in navigator)window.addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js?v='+APP).catch(()=>{})}catch(e){}});
 </script>
 </body>
 </html>
